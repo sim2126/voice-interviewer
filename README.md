@@ -4,9 +4,9 @@ I built First Round for structured voice interviews with evidence-backed reviews
 
 - [Production](https://voice-interviewer-lake.vercel.app)
 - [Architecture](https://voice-interviewer-lake.vercel.app/architecture)
-- [Private source repository](https://github.com/sim2126/voice-interviewer)
+- [Source repository](https://github.com/sim2126/voice-interviewer)
 
-The public demo opens a three-minute Backend Engineer interview and a private review for that session. The recruiter workspace uses a shared password. To grant source access, open the repository’s **Settings → Collaborators → Add people** and send the reviewer an invitation. [GitHub instructions](https://docs.github.com/en/repositories/managing-your-repositorys-settings-and-features/repository-access-and-collaboration/inviting-collaborators-to-a-personal-repository)
+The public demo opens a three-minute Backend Engineer interview and a private review for that session. The recruiter workspace uses a shared password.
 
 ## How it works
 
