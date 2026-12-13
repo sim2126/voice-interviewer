@@ -138,6 +138,7 @@ export function InterviewRoom({ id }: { id: string }) {
   }
 
   async function begin() {
+    autoAttempted.current = true;
     setError("");
     setBusy(true);
     try {

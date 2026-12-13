@@ -196,6 +196,7 @@ def create_app(settings: Settings) -> FastAPI:
                             agent_name=AGENT_NAME,
                             room=room_name(interview_id),
                             metadata=json.dumps({"id": str(interview_id), "lease": str(lease_id)}),
+                            restart_policy=api.JobRestartPolicy.JRP_NEVER,
                         )
                     )
                 log.info("voice_dispatch interview=%s recovery=%s", interview_id, recover_only)

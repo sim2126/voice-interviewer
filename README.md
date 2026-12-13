@@ -20,7 +20,7 @@ I store finalized text and keep session recording off. Agent speech is committed
 
 Use Python 3.12, `uv`, Node.js, npm, and PostgreSQL. Copy `.env.example` to `.env` in the repository root and supply real values for the service settings. For local use, FastAPI defaults to port 8000 and Next.js to port 3000. The frontend uses the local API by default. Set `NEXT_PUBLIC_API_ORIGIN` in `web/.env.local` if the API runs elsewhere.
 
-In `backend`:
+From `backend`, install the dependencies, migrate the database, and start the API.
 
 ```sh
 uv sync --extra voice
@@ -28,13 +28,13 @@ uv run python -m interviewer.migrate
 uv run python -m interviewer.main
 ```
 
-In another terminal in `backend`:
+Start the worker from `backend` in a second terminal.
 
 ```sh
 uv run python -m interviewer.worker start
 ```
 
-In `web`:
+Start the browser app from `web`.
 
 ```sh
 npm ci
@@ -103,6 +103,8 @@ I ran frontend lint, TypeScript checks, a production build, and six backend test
 
 I opened the canonical Vercel URL in a fresh Chromium session, confirmed the consent gate and simulated mic-denied state, checked candidate-link isolation, and signed in and out of the recruiter workspace. Railway reported an applied migration and returned 200 from `/ready`. I verified that Postgres has no public TCP proxy and the worker has no public domain. The mobile axe scan reported zero violations on home, consent, recruiter sign-in, and architecture. I also checked keyboard focus and reduced motion.
 
+I completed a local browser interview over LiveKit WebRTC with synthetic microphone input and mocked speech and inference providers. I checked browser audio, barge-in, refresh with the same deadline, and the evidence jump. The interrupted prompt was omitted from the committed transcript. In a separate local interview, I stopped the worker and verified that explicit dispatch restored the pending question, committed turns, and clock in the same room.
+
 ```sh
 # In backend, with TEST_DATABASE_URL set to a disposable PostgreSQL instance
 uv run ruff check interviewer tests
@@ -114,7 +116,7 @@ npm run typecheck
 npm run build
 ```
 
-The voice worker logs provider failures, interruptions, reconnects, and the timing from finalized candidate input to worker speaking state. That metric ends before audio reaches the browser. The worker registration, live interview, and live restart checks are pending provider credentials. I have zero verified live latency samples. The proposed 10,000-interview design covers regional workers, quota, admission, database pooling, and queued evaluation. Load testing is pending.
+The voice worker logs provider failures, interruptions, reconnects, and the timing from finalized candidate input to worker speaking state. That metric ends before audio reaches the browser. Production worker registration, a live interview, and a production restart check are pending provider credentials. I have zero verified live latency samples. The proposed 10,000-interview design covers regional workers, quota, admission, database pooling, and queued evaluation. Load testing is pending.
 
 ## Record the demo
 

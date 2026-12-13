@@ -34,7 +34,10 @@ class ProviderLogFilter(logging.Filter):
     def filter(self, record):
         if not record.name.startswith(("livekit", "openai", "httpx", "aiohttp", "websockets")):
             return True
-        if record.msg in {"registered worker", "registered agent server"}:
+        if isinstance(record.msg, str) and record.msg in {
+            "registered worker",
+            "registered agent server",
+        }:
             return logging.LogRecord(
                 record.name, logging.INFO, "", 0, "LiveKit worker registered", (), None
             )
@@ -111,6 +114,29 @@ async def keep_lease(store, interview_id, owner, ready):
         await asyncio.sleep(2)
 
 
+async def play_prompt(session, room, interview_id, listener_sid, prompt):
+    handle = session.say(prompt, allow_interruptions=True, add_to_chat_ctx=False)
+    playback = asyncio.create_task(handle.wait_for_playout())
+    listener_lost = False
+    try:
+        while not playback.done():
+            done, _ = await asyncio.wait([playback], timeout=0.25)
+            if done:
+                break
+            listener = ready_participant(room, interview_id)
+            if not listener or listener.sid != listener_sid:
+                listener_lost = True
+                handle.interrupt()
+                break
+        await playback
+        return handle, listener_lost
+    finally:
+        if not playback.done():
+            playback.cancel()
+            with suppress(asyncio.CancelledError):
+                await playback
+
+
 async def run_questions(ctx, session, agent, model, started):
     last_played = None
     last_participant = None
@@ -153,11 +179,12 @@ async def run_questions(ctx, session, agent, model, started):
     @session.on("error")
     def on_error(event):
         component = "stt" if event.source is session.stt else "tts"
+        error = event.error.error
         log.warning(
             "provider_error interview=%s component=%s type=%s",
             agent.interview_id,
             component,
-            type(event.error).__name__,
+            type(error).__name__,
         )
         if not event.error.recoverable:
             set_problem("transcription" if component == "stt" else "synthesis")
@@ -212,13 +239,20 @@ async def run_questions(ctx, session, agent, model, started):
                 continue
             speaking.clear()
             agent.armed_prompt = prompt_id
-            handle = session.say(state["prompt"], allow_interruptions=True, add_to_chat_ctx=False)
-            await handle.wait_for_playout()
+            handle, listener_lost = await play_prompt(
+                session,
+                ctx.room,
+                agent.interview_id,
+                participant.sid,
+                state["prompt"],
+            )
             listener = ready_participant(ctx.room, agent.interview_id)
-            if handle.interrupted:
+            if listener_lost:
+                log.info("playout_listener_lost interview=%s", agent.interview_id)
+            elif handle.interrupted:
                 log.info("agent_interrupted interview=%s", agent.interview_id)
                 await agent.pause(1.0)
-            elif not speaking.is_set():
+            elif handle.exception() is not None or not speaking.is_set():
                 await record_problem("synthesis")
                 return
             elif listener and listener.sid == participant.sid:
@@ -331,7 +365,5 @@ if __name__ == "__main__":
     missing = [name for name in required if not os.getenv(name)]
     if missing:
         raise SystemExit("Missing worker configuration: " + ", ".join(missing))
-    logging.basicConfig(level=logging.INFO)
-    sanitize_sdk_logs()
-    log.info("voice_worker_start gnani_plugin=%s", version("livekit-plugins-gnani"))
+    print(f"voice_worker_start gnani_plugin={version('livekit-plugins-gnani')}", flush=True)
     cli.run_app(server)

@@ -102,6 +102,7 @@ def test_consent_auth_room_grants_and_isolation(isolated_db, monkeypatch):
         assert not jwt.video.can_publish_data
         assert client.post(f"{path}/join", headers=headers).status_code == 200
         assert len(requests) == 1
+        assert requests[0].restart_policy == api.JobRestartPolicy.JRP_NEVER
         assert (
             client.post(
                 "/api/recruiter/login", json={"password": settings.recruiter_password}
