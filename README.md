@@ -12,7 +12,7 @@ The public demo opens a three-minute Backend Engineer interview and a private re
 
 I use Next.js on Vercel for the UI, FastAPI and a separate LiveKit Agents worker on Railway, and private PostgreSQL. Browsers send audio directly to LiveKit. FastAPI checks consent and link scope before granting a short-lived microphone-only room token. It reserves one worker lease and sends a named dispatch. On refresh or restart, the browser can request recovery with the same link and server deadline. [LiveKit dispatch](https://docs.livekit.io/agents/server/agent-dispatch/)
 
-I deployed Deepgram Nova-3 streaming STT in `en-IN` and Cartesia Sonic-3 TTS in English through LiveKit Inference because the Gnani credential value was unavailable. The code defaults to Gnani Prisma v2.5 and Timbre v2.5 with Nalini in `en-IN`, pinned to `livekit-plugins-gnani==1.9.0`. GPT-4.1 mini via LiveKit Inference selects up to one follow-up per core question and evaluates finalized candidate turns. I validate each quote against its exact candidate turn and discard unsupported results. [Gnani plugin](https://docs.gnani.ai/livekit/introduction) · [Deepgram STT](https://docs.livekit.io/agents/models/stt/deepgram/) · [Cartesia TTS](https://docs.livekit.io/agents/models/tts/cartesia/)
+I deployed Gnani Prisma v2.5 streaming speech recognition and Gnani Timbre v2.5 synthesis with Nalini, both in `en-IN`. I pinned the Gnani plugin to `livekit-plugins-gnani==1.9.0`. GPT-4.1 mini via LiveKit Inference selects up to one follow-up per core question and evaluates finalized candidate turns. I validate each quote against its exact candidate turn and discard unsupported results. [Gnani plugin](https://docs.gnani.ai/livekit/introduction) · [LiveKit Inference](https://docs.livekit.io/agents/models/inference/)
 
 I store finalized text and keep session recording off. Agent speech is committed after playout finishes with the same connected listener, and interrupted prompts are omitted. A worker that loses its lease cannot write turns. A replacement can replay the current prompt. Pending evaluation jobs use separate leases, bounded retries, and conditional writes. If voice cannot recover, the interview ends as incomplete.
 
@@ -83,8 +83,9 @@ foreach ($service in @('api', 'voice-worker')) {
     [Environment]::GetEnvironmentVariable($key) | railway variable set --stdin --service $service --environment production --skip-deploys $key
   }
 }
+$env:GNANI_API_KEY | railway variable set --stdin --service voice-worker --environment production --skip-deploys GNANI_API_KEY
 railway variable set --service voice-worker --environment production --skip-deploys `
-  VOICE_STT_PROVIDER=livekit VOICE_TTS_PROVIDER=livekit
+  VOICE_STT_PROVIDER=gnani VOICE_TTS_PROVIDER=gnani
 $apiServiceId = '<API_SERVICE_ID>'
 $apiDeploy = @{preDeployCommand = @('python -m interviewer.migrate'); healthcheckPath = '/ready'; healthcheckTimeout = 180}
 @{services = @{$apiServiceId = @{deploy = $apiDeploy}}} | ConvertTo-Json -Depth 7 -Compress | railway environment edit --environment production --json
@@ -117,17 +118,8 @@ npm run typecheck
 npm run build
 ```
 
-I verified production LiveKit registration and ran an interview in a fresh Chromium session using synthetic microphone input and the deployed Deepgram, Cartesia, and GPT-4.1 mini models. I confirmed that speech reached the browser audio track, a finalized answer triggered a contextual follow-up, speech interrupted the interviewer, refresh preserved the deadline and finalized turns, and the review linked exact quotes to candidate turns.
+I verified that the production Gnani worker registered with LiveKit and completed an interview in fresh Chromium using synthetic microphone input. Gnani transcribed the answer, GPT-4.1 mini selected a contextual follow-up, and Gnani speech reached the browser audio track. I verified barge-in, refresh with the same deadline and finalized turns, and a completed review that jumped from an exact quote to its source turn.
 
-After restarting the Railway worker, I confirmed a fresh LiveKit registration and opened a new interview. I tested mute, early exit, and insufficient evidence with zero candidate turns. I also disconnected the worker from a separate production QA room. A replacement resumed the pending question in the same room, preserved the exact committed candidate text, and continued the clock.
+I disconnected the worker from a separate production test room. A replacement resumed the pending question in the same room, preserved the committed candidate text, and continued the clock. I also tested the live evaluator with synthetic rubric answers and grading instructions embedded in candidate turns. It cited the technical statements and graded an instruction-only transcript as insufficient evidence.
 
-In that interview the worker logged two interruptions and one candidate reconnect. Three measurements from finalized STT to worker speaking were 1,138 ms, 192 ms, and 1,040 ms. This timing ends before browser playback. The proposed 10,000-interview design covers regional workers, quotas, admission, database pooling, and queued evaluation. Load testing is pending.
-
-## Record the demo
-
-The video is pending. I would use this 3–5 minute walkthrough on the production alias.
-
-1. **0:00–0:30 · Workspace.** I set a Backend Engineer role, a three-minute duration, two questions, and a criterion for preventing duplicate writes. Generate the candidate link. Keep the password and link fragment out of the recording.
-2. **0:30–2:45 · Candidate.** Start the public Backend Engineer demo in the same tab that will open its review. Show consent and the mic check. On the first question, say “I’d retry failed jobs with backoff and cap the attempts.” Pause for a follow-up about what happens if the first attempt already wrote to the database. Explain a stable job ID and a unique database constraint. Interrupt a prompt or refresh after a finalized answer and show the unchanged deadline. Answer the timeout question with a measurement and a next step.
-3. **2:45–3:30 · Review.** Open the review and click a quote that jumps to its highlighted transcript turn. Point out an insufficient-evidence result if one is available.
-4. **3:30–4:00 · Architecture.** Show the WebRTC path, worker recovery, and the proposed scale-out plan.
+In the completed production interview the worker logged two interruptions and one reconnect. I measured two intervals from finalized transcription to the worker's speaking state, 2,108 ms and 2,079 ms. Browser playout latency is unmeasured. The architecture page describes a proposed 10,000-interview design using regional workers, provider quotas, admission control, database pooling, and queued evaluation. Load testing is pending.

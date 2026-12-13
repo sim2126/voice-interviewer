@@ -35,7 +35,7 @@ export default function Architecture() {
             <div className="graph-edge"><span>Live audio</span><ArrowRight size={20} aria-hidden /></div>
             <div className="graph-node"><Headphones size={21} aria-hidden /><div><strong>Voice worker</strong><span>Railway · LiveKit Agents</span></div></div>
           </div>
-          <p className="muted diagram-caption">FastAPI dispatches through LiveKit. The worker calls speech and reasoning models through LiveKit Inference, then writes finalized turns to Postgres on Railway’s private network.</p>
+          <p className="muted diagram-caption">FastAPI dispatches through LiveKit. The worker uses Gnani for speech and LiveKit Inference for follow-ups, then writes finalized turns to Postgres on Railway’s private network.</p>
         </figure>
         <figure className="card diagram-card">
           <figcaption><h2>Interview sequence</h2></figcaption>
@@ -47,11 +47,11 @@ export default function Architecture() {
           <section className="card diagram-card">
             <h2>Voice and evidence</h2>
             <dl className="spec-list">
-              <div><dt>Speech recognition</dt><dd>Deepgram Nova-3, streaming Indian English</dd></div>
-              <div><dt>Speech synthesis</dt><dd>Cartesia Sonic-3, English</dd></div>
+              <div><dt>Speech recognition</dt><dd>Gnani Prisma v2.5, streaming Indian English</dd></div>
+              <div><dt>Speech synthesis</dt><dd>Gnani Timbre v2.5, Nalini, Indian English</dd></div>
               <div><dt>Follow-ups and review</dt><dd>GPT-4.1 mini via LiveKit Inference</dd></div>
             </dl>
-            <p className="muted">I deployed the speech fallback while the Gnani credential value was unavailable. The worker retains Gnani support. I store finalized text and disable session recording.</p>
+            <p className="muted">I store finalized text and disable session recording. A supported rubric result links to an exact quote in a candidate turn.</p>
           </section>
           <section className="card diagram-card">
             <h2>Recovery and measurement</h2>
