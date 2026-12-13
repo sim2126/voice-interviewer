@@ -119,6 +119,8 @@ npm run build
 
 I verified production LiveKit registration and ran an interview in a fresh Chromium session using synthetic microphone input and the deployed Deepgram, Cartesia, and GPT-4.1 mini models. I confirmed that speech reached the browser audio track, a finalized answer triggered a contextual follow-up, speech interrupted the interviewer, refresh preserved the deadline and finalized turns, and the review linked exact quotes to candidate turns.
 
+After restarting the Railway worker, I confirmed a fresh LiveKit registration and opened a new interview. I tested mute, early exit, and insufficient evidence with zero candidate turns. I also disconnected the worker from a separate production QA room. A replacement resumed the pending question in the same room, preserved the exact committed candidate text, and continued the clock.
+
 In that interview the worker logged two interruptions and one candidate reconnect. Three measurements from finalized STT to worker speaking were 1,138 ms, 192 ms, and 1,040 ms. This timing ends before browser playback. The proposed 10,000-interview design covers regional workers, quotas, admission, database pooling, and queued evaluation. Load testing is pending.
 
 ## Record the demo
