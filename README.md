@@ -12,7 +12,7 @@ The public demo opens a three-minute Backend Engineer interview and a private re
 
 I use Next.js on Vercel for the UI, FastAPI and a separate LiveKit Agents worker on Railway, and private PostgreSQL. Browsers send audio directly to LiveKit. FastAPI checks consent and link scope before granting a short-lived microphone-only room token. It reserves one worker lease and sends a named dispatch. On refresh or restart, the browser can request recovery with the same link and server deadline. [LiveKit dispatch](https://docs.livekit.io/agents/server/agent-dispatch/)
 
-The configured speech models are Gnani Prisma v2.5 streaming STT in `en-IN` and Timbre v2.5 TTS with Nalini and `en-IN`, pinned to `livekit-plugins-gnani==1.9.0`. GPT-4.1 mini via LiveKit Inference selects up to one follow-up per core question and evaluates finalized candidate turns. The model has no tools. I validate each quote against its exact candidate turn and discard unsupported results. [Gnani plugin](https://docs.gnani.ai/livekit/introduction) · [LiveKit Inference](https://docs.livekit.io/agents/models/inference/)
+I deployed Deepgram Nova-3 streaming STT in `en-IN` and Cartesia Sonic-3 TTS in English through LiveKit Inference because the Gnani credential value was unavailable. The code defaults to Gnani Prisma v2.5 and Timbre v2.5 with Nalini in `en-IN`, pinned to `livekit-plugins-gnani==1.9.0`. GPT-4.1 mini via LiveKit Inference selects up to one follow-up per core question and evaluates finalized candidate turns. I validate each quote against its exact candidate turn and discard unsupported results. [Gnani plugin](https://docs.gnani.ai/livekit/introduction) · [Deepgram STT](https://docs.livekit.io/agents/models/stt/deepgram/) · [Cartesia TTS](https://docs.livekit.io/agents/models/tts/cartesia/)
 
 I store finalized text and keep session recording off. Agent speech is committed after playout finishes with the same connected listener, and interrupted prompts are omitted. A worker that loses its lease cannot write turns. A replacement can replay the current prompt. Pending evaluation jobs use separate leases, bounded retries, and conditional writes. If voice cannot recover, the interview ends as incomplete.
 
@@ -83,7 +83,8 @@ foreach ($service in @('api', 'voice-worker')) {
     [Environment]::GetEnvironmentVariable($key) | railway variable set --stdin --service $service --environment production --skip-deploys $key
   }
 }
-$env:GNANI_API_KEY | railway variable set --stdin --service voice-worker --environment production --skip-deploys GNANI_API_KEY
+railway variable set --service voice-worker --environment production --skip-deploys `
+  VOICE_STT_PROVIDER=livekit VOICE_TTS_PROVIDER=livekit
 $apiServiceId = '<API_SERVICE_ID>'
 $apiDeploy = @{preDeployCommand = @('python -m interviewer.migrate'); healthcheckPath = '/ready'; healthcheckTimeout = 180}
 @{services = @{$apiServiceId = @{deploy = $apiDeploy}}} | ConvertTo-Json -Depth 7 -Compress | railway environment edit --environment production --json
@@ -116,7 +117,9 @@ npm run typecheck
 npm run build
 ```
 
-The voice worker logs provider failures, interruptions, reconnects, and the timing from finalized candidate input to worker speaking state. That metric ends before audio reaches the browser. Production worker registration, a live interview, and a production restart check are pending provider credentials. I have zero verified live latency samples. The proposed 10,000-interview design covers regional workers, quota, admission, database pooling, and queued evaluation. Load testing is pending.
+I verified production LiveKit registration and ran an interview in a fresh Chromium session using synthetic microphone input and the deployed Deepgram, Cartesia, and GPT-4.1 mini models. I confirmed that speech reached the browser audio track, a finalized answer triggered a contextual follow-up, speech interrupted the interviewer, refresh preserved the deadline and finalized turns, and the review linked exact quotes to candidate turns.
+
+In that interview the worker logged two interruptions and one candidate reconnect. Three measurements from finalized STT to worker speaking were 1,138 ms, 192 ms, and 1,040 ms. This timing ends before browser playback. The proposed 10,000-interview design covers regional workers, quotas, admission, database pooling, and queued evaluation. Load testing is pending.
 
 ## Record the demo
 

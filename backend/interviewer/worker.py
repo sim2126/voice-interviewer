@@ -16,6 +16,7 @@ from livekit.agents import (
     JobProcess,
     StopResponse,
     cli,
+    inference,
     room_io,
 )
 from livekit.plugins import gnani, silero
@@ -28,6 +29,8 @@ from .store import Store
 
 log = logging.getLogger("interviewer.voice")
 server = AgentServer(num_idle_processes=1, initialize_process_timeout=25, drain_timeout=12)
+STT_PROVIDER = os.getenv("VOICE_STT_PROVIDER", "gnani")
+TTS_PROVIDER = os.getenv("VOICE_TTS_PROVIDER", "gnani")
 
 
 class ProviderLogFilter(logging.Filter):
@@ -316,11 +319,23 @@ async def interview_job(ctx: JobContext):
 
 async def serve_voice(ctx, store, settings, interview_id, owner):
     model = InterviewModel(settings)
-    session = AgentSession(
-        stt=gnani.STT(model="prisma-v2.5", language="en-IN", use_streaming=True),
-        tts=gnani.TTS(
+    stt = (
+        inference.STT(model="deepgram/nova-3", language="en-IN")
+        if STT_PROVIDER == "livekit"
+        else gnani.STT(model="prisma-v2.5", language="en-IN", use_streaming=True)
+    )
+    tts = (
+        inference.TTS(
+            model="cartesia/sonic-3", voice="9626c31c-bec5-4cca-baa8-f8ba9e84c8bc", language="en"
+        )
+        if TTS_PROVIDER == "livekit"
+        else gnani.TTS(
             model="timbre-v2.5", voice="Nalini", language="en-IN", synthesize_method="websocket"
-        ),
+        )
+    )
+    session = AgentSession(
+        stt=stt,
+        tts=tts,
         llm=model.client,
         vad=ctx.proc.userdata["vad"],
         turn_detection="vad",
@@ -355,15 +370,22 @@ async def serve_voice(ctx, store, settings, interview_id, owner):
 
 
 if __name__ == "__main__":
+    if {STT_PROVIDER, TTS_PROVIDER} - {"gnani", "livekit"}:
+        raise SystemExit("VOICE_STT_PROVIDER and VOICE_TTS_PROVIDER must be gnani or livekit")
     required = [
         "DATABASE_URL",
         "LIVEKIT_URL",
         "LIVEKIT_API_KEY",
         "LIVEKIT_API_SECRET",
-        "GNANI_API_KEY",
     ]
+    if "gnani" in (STT_PROVIDER, TTS_PROVIDER):
+        required.append("GNANI_API_KEY")
     missing = [name for name in required if not os.getenv(name)]
     if missing:
         raise SystemExit("Missing worker configuration: " + ", ".join(missing))
-    print(f"voice_worker_start gnani_plugin={version('livekit-plugins-gnani')}", flush=True)
+    print(
+        f"voice_worker_start stt={STT_PROVIDER} tts={TTS_PROVIDER} "
+        f"gnani_plugin={version('livekit-plugins-gnani')}",
+        flush=True,
+    )
     cli.run_app(server)
