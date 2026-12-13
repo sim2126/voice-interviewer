@@ -57,11 +57,12 @@ export default function Architecture() {
             <h2>Recovery and measurement</h2>
             <p className="muted">A short worker lease limits writes to its current owner. A replacement can replay a pending prompt and continue from the committed question state.</p>
             <p className="muted">I log provider errors, interruptions, reconnects, and time from finalized candidate input to the worker’s speaking state. This measurement ends before browser playback.</p>
+            <p className="muted">I verified the deployed web app and API, then tested worker recovery locally with mocked providers. Production voice validation is pending.</p>
           </section>
         </div>
         <section className="card diagram-card scale-card">
           <div className="feature-icon"><Earth size={21} aria-hidden /></div>
-          <div><h2>Proposed path to 10,000 concurrent interviews</h2><p className="muted">The current deployment uses one voice worker service and one Postgres instance.</p></div>
+          <div><h2>Proposed path to 10,000 concurrent interviews</h2><p className="muted">The baseline uses one API service, one voice worker service, and one Postgres instance.</p></div>
           <ul>
             <li>Place workers near LiveKit media regions and scale on active rooms, CPU, and provider latency.</li>
             <li>Reserve STT, TTS, and inference quotas per region. Admit sessions only when a worker and provider capacity are available.</li>
