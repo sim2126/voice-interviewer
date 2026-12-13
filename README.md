@@ -84,19 +84,24 @@ foreach ($service in @('api', 'voice-worker')) {
   }
 }
 $env:GNANI_API_KEY | railway variable set --stdin --service voice-worker --environment production --skip-deploys GNANI_API_KEY
+$apiServiceId = '<API_SERVICE_ID>'
+$apiDeploy = @{preDeployCommand = @('python -m interviewer.migrate'); healthcheckPath = '/ready'; healthcheckTimeout = 180}
+@{services = @{$apiServiceId = @{deploy = $apiDeploy}}} | ConvertTo-Json -Depth 7 -Compress | railway environment edit --environment production --json
 railway up ./backend --path-as-root --service api --environment production --detach
 Invoke-RestMethod '<RAILWAY_API_ORIGIN>/ready'
 railway up ./backend --path-as-root --service voice-worker --environment production --detach
-railway service status --all --environment production
+railway service list --environment production
 railway logs --service api --environment production --lines 30
 railway logs --service voice-worker --environment production --lines 30
 ```
 
-The API image applies versioned migrations under a PostgreSQL advisory lock before binding to `0.0.0.0:$PORT`. Check for `Applied migration` on a new database and a 200 from `/ready`. Check the worker logs separately for `LiveKit worker registered` and `voice_job_ready` when a candidate joins. Only the API gets a public Railway domain.
+Railway runs versioned migrations before rollout and uses `/ready` to check the API. The API image also checks migrations before binding to `0.0.0.0:$PORT`. The migration runner uses a PostgreSQL advisory lock. Check for `Applied migration` on a new database and a 200 from `/ready`. Check the worker logs separately for `LiveKit worker registered` and `voice_job_ready` when a candidate joins. Only the API gets a public Railway domain.
 
 ## Verification
 
-I ran frontend lint, TypeScript checks, a production build, and six backend tests. The tests use real PostgreSQL and stub LiveKit dispatch. They cover consent, scoped grants, link isolation, concurrent demo caps, duplicate and stale turn writes, deadlines, exclusive evaluation, and invalid evidence. I used a desktop and a 390px browser viewport to check the recruiter form, consent and permission denial, link isolation, keyboard focus, and reduced motion. The evidence jump used a mocked review.
+I ran frontend lint, TypeScript checks, a production build, and six backend tests. The tests use real PostgreSQL and stub LiveKit dispatch. They cover consent, scoped grants, link isolation, concurrent demo caps, duplicate and stale turn writes, deadlines, exclusive evaluation, and invalid evidence. I tested recruiter setup and the evidence jump locally. The evidence jump used a mocked review.
+
+I opened the canonical Vercel URL in a fresh Chromium session, confirmed the consent gate and simulated mic-denied state, checked candidate-link isolation, and signed in and out of the recruiter workspace. Railway reported an applied migration and returned 200 from `/ready`. I verified that Postgres has no public TCP proxy and the worker has no public domain. The mobile axe scan reported zero violations on home, consent, recruiter sign-in, and architecture. I also checked keyboard focus and reduced motion.
 
 ```sh
 # In backend, with TEST_DATABASE_URL set to a disposable PostgreSQL instance
@@ -109,7 +114,7 @@ npm run typecheck
 npm run build
 ```
 
-The voice worker logs provider failures, interruptions, reconnects, and the timing from finalized candidate input to worker speaking state. That metric ends before audio reaches the browser. I have zero verified live latency samples while provider access is pending. I did not run a 10,000-interview load test. The architecture page describes the proposed regional worker, quota, admission, database pooling, and evaluation queue design.
+The voice worker logs provider failures, interruptions, reconnects, and the timing from finalized candidate input to worker speaking state. That metric ends before audio reaches the browser. The worker registration, live interview, and live restart checks are pending provider credentials. I have zero verified live latency samples. The proposed 10,000-interview design covers regional workers, quota, admission, database pooling, and queued evaluation. Load testing is pending.
 
 ## Record the demo
 
